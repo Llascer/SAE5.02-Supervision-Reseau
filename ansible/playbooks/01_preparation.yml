@@ -1,0 +1,22 @@
+---
+# Playbook 1 : Préparation des machines virtuelles
+# Installation des dépendances nécessaires
+
+- name: Preparation des serveurs Ubuntu
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Mettre a jour la liste des paquets
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Installer les outils de base
+      ansible.builtin.apt:
+        name:
+          - curl
+          - wget
+          - ca-certificates
+          - python3
+        state: present
