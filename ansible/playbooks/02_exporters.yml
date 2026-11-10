@@ -1,18 +1,28 @@
 ---
-# Playbook 2 : Installation des services sur les serveurs surveillés
+# Playbook 2 : Installation de Nginx et Node Exporter
+# Sur les deux serveurs surveillés
 
 - name: Installation des services sur VM2 et VM3
   hosts: serveurs_surveilles
   become: true
 
   tasks:
-    - name: Installer Nginx
+    - name: Installer Nginx et Node Exporter
       ansible.builtin.apt:
-        name: nginx
+        name:
+          - nginx
+          - prometheus-node-exporter
         state: present
+        update_cache: true
 
     - name: Demarrer et activer Nginx
       ansible.builtin.service:
         name: nginx
+        state: started
+        enabled: true
+
+    - name: Demarrer et activer Node Exporter
+      ansible.builtin.service:
+        name: prometheus-node-exporter
         state: started
         enabled: true
