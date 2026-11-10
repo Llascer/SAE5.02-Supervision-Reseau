@@ -1,0 +1,18 @@
+---
+# Playbook 2 : Installation des services sur les serveurs surveillés
+
+- name: Installation des services sur VM2 et VM3
+  hosts: serveurs_surveilles
+  become: true
+
+  tasks:
+    - name: Installer Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Demarrer et activer Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
