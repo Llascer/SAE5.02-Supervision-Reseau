@@ -1,0 +1,7 @@
+---
+- name: Déploiement de Blackbox Exporter
+  hosts: manager
+  become: true
+
+  roles:
+    - role: ../roles/blackbox_exporter

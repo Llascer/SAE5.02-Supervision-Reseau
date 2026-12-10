@@ -1,0 +1,14 @@
+services:
+  nginx1:
+    image: nginx:1.28-alpine
+    container_name: sae-nginx1
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+
+  nginx2:
+    image: nginx:1.28-alpine
+    container_name: sae-nginx2
+    restart: unless-stopped
+    ports:
+      - "8082:80"

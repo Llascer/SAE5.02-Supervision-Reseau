@@ -1,0 +1,33 @@
+---
+- name: Créer le dossier Alertmanager
+  ansible.builtin.file:
+    path: /opt/sae502/alertmanager
+    state: directory
+    mode: '0755'
+
+- name: Copier la configuration Alertmanager
+  ansible.builtin.copy:
+    src: alertmanager.yml
+    dest: /opt/sae502/alertmanager/alertmanager.yml
+    mode: '0644'
+  register: alertmanager_config
+
+- name: Copier le fichier Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/alertmanager/compose.yml
+    mode: '0644'
+
+- name: Démarrer Alertmanager avec Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/alertmanager/compose.yml up -d
+  register: alertmanager_result
+  changed_when: >
+    'Created' in alertmanager_result.stderr or
+    'Started' in alertmanager_result.stderr or
+    'Recreated' in alertmanager_result.stderr
+
+- name: Redémarrer Alertmanager si sa configuration a changé
+  ansible.builtin.command:
+    cmd: docker restart sae-alertmanager
+  when: alertmanager_config.changed and not alertmanager_result.changed

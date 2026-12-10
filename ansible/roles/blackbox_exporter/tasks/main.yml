@@ -1,0 +1,33 @@
+---
+- name: Créer le dossier Blackbox Exporter
+  ansible.builtin.file:
+    path: /opt/sae502/blackbox
+    state: directory
+    mode: '0755'
+
+- name: Copier la configuration Blackbox
+  ansible.builtin.copy:
+    src: blackbox.yml
+    dest: /opt/sae502/blackbox/blackbox.yml
+    mode: '0644'
+  register: blackbox_config
+
+- name: Copier le fichier Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/blackbox/compose.yml
+    mode: '0644'
+
+- name: Démarrer Blackbox Exporter
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/blackbox/compose.yml up -d
+  register: blackbox_result
+  changed_when: >
+    'Created' in blackbox_result.stderr or
+    'Started' in blackbox_result.stderr or
+    'Recreated' in blackbox_result.stderr
+
+- name: Redémarrer Blackbox si sa configuration a changé
+  ansible.builtin.command:
+    cmd: docker restart sae-blackbox
+  when: blackbox_config.changed and not blackbox_result.changed

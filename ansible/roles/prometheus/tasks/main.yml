@@ -1,0 +1,42 @@
+---
+- name: Créer le dossier Prometheus
+  ansible.builtin.file:
+    path: /opt/sae502/prometheus
+    state: directory
+    mode: '0755'
+
+- name: Copier la configuration Prometheus
+  ansible.builtin.copy:
+    src: prometheus.yml
+    dest: /opt/sae502/prometheus/prometheus.yml
+    mode: '0644'
+  register: prometheus_config
+
+- name: Copier les règles d'alerte
+  ansible.builtin.copy:
+    src: alertes.yml
+    dest: /opt/sae502/prometheus/alertes.yml
+    mode: '0644'
+  register: prometheus_alertes
+
+- name: Copier le fichier Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/prometheus/compose.yml
+    mode: '0644'
+
+- name: Démarrer Prometheus avec Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/prometheus/compose.yml up -d
+  register: prometheus_result
+  changed_when: >
+    'Created' in prometheus_result.stderr or
+    'Started' in prometheus_result.stderr or
+    'Recreated' in prometheus_result.stderr
+
+- name: Redémarrer Prometheus si la configuration a changé
+  ansible.builtin.command:
+    cmd: docker restart sae-prometheus
+  when: >
+    (prometheus_config.changed or prometheus_alertes.changed)
+    and not prometheus_result.changed

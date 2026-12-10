@@ -1,0 +1,61 @@
+---
+- name: Créer le dossier Grafana
+  ansible.builtin.file:
+    path: /opt/sae502/grafana
+    state: directory
+    mode: '0755'
+
+- name: Créer le dossier des tableaux de bord
+  ansible.builtin.file:
+    path: /opt/sae502/grafana/dashboards
+    state: directory
+    mode: '0755'
+
+- name: Copier la source de données Prometheus
+  ansible.builtin.copy:
+    src: datasource.yml
+    dest: /opt/sae502/grafana/datasource.yml
+    mode: '0644'
+  register: grafana_datasource
+
+- name: Copier la configuration des tableaux de bord
+  ansible.builtin.copy:
+    src: dashboards.yml
+    dest: /opt/sae502/grafana/dashboards.yml
+    mode: '0644'
+  register: grafana_provisioning
+
+- name: Copier le tableau de bord Nginx
+  ansible.builtin.copy:
+    src: dashboards/supervision-nginx.json
+    dest: /opt/sae502/grafana/dashboards/supervision-nginx.json
+    mode: '0644'
+
+- name: Générer le fichier des identifiants Grafana
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: /opt/sae502/grafana/grafana.env
+    mode: '0600'
+  no_log: true
+
+- name: Copier le fichier Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/grafana/compose.yml
+    mode: '0644'
+
+- name: Démarrer Grafana avec Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/grafana/compose.yml up -d
+  register: grafana_result
+  changed_when: >
+    'Created' in grafana_result.stderr or
+    'Started' in grafana_result.stderr or
+    'Recreated' in grafana_result.stderr
+
+- name: Redémarrer Grafana si le provisioning a changé
+  ansible.builtin.command:
+    cmd: docker restart sae-grafana
+  when: >
+    (grafana_datasource.changed or grafana_provisioning.changed)
+    and not grafana_result.changed

@@ -1,0 +1,11 @@
+groups:
+  - name: alertes_nginx
+    rules:
+      - alert: NginxIndisponible
+        expr: probe_success{job="blackbox_http"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service Nginx indisponible"
+          description: "Le service {{ $labels.instance }} ne répond plus aux requêtes HTTP."

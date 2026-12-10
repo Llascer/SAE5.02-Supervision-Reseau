@@ -1,0 +1,7 @@
+---
+- name: Déploiement d'Alertmanager
+  hosts: manager
+  become: true
+
+  roles:
+    - role: ../roles/alertmanager

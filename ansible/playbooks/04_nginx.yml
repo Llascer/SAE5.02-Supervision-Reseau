@@ -1,0 +1,7 @@
+---
+- name: Déploiement des deux serveurs web Nginx
+  hosts: serveurs_surveilles
+  become: true
+
+  roles:
+    - role: ../roles/nginx

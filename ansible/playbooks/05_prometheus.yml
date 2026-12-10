@@ -1,0 +1,7 @@
+---
+- name: Déploiement de Prometheus
+  hosts: manager
+  become: true
+
+  roles:
+    - role: ../roles/prometheus

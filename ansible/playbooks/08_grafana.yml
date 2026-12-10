@@ -1,0 +1,14 @@
+---
+- name: Déploiement de Grafana
+  hosts: manager
+  become: true
+
+  pre_tasks:
+    - name: Vérifier la présence du mot de passe Grafana
+      ansible.builtin.assert:
+        that:
+          - vault_grafana_admin_password is defined
+        fail_msg: "La variable Vault Grafana est introuvable"
+
+  roles:
+    - role: ../roles/grafana

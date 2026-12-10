@@ -1,0 +1,17 @@
+services:
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: sae-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./grafana.env
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./dashboards:/etc/grafana/provisioning/dashboards/json:ro
+
+volumes:
+  grafana_data:

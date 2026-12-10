@@ -1,0 +1,12 @@
+services:
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    container_name: sae-blackbox
+    restart: unless-stopped
+    ports:
+      - "9115:9115"
+    volumes:
+      - ./blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command:
+      - '--config.file=/etc/blackbox_exporter/config.yml'
+

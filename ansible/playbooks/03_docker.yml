@@ -1,0 +1,7 @@
+---
+- name: Installation de Docker sur les deux VM
+  hosts: all
+  become: true
+
+  roles:
+    - role: ../roles/docker

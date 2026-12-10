@@ -1,0 +1,18 @@
+---
+- name: Créer le dossier Nginx sur SAE-SRV1
+  ansible.builtin.file:
+    path: /opt/sae502/nginx
+    state: directory
+    mode: '0755'
+
+- name: Copier le fichier Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/nginx/compose.yml
+    mode: '0644'
+
+- name: Démarrer les deux conteneurs Nginx
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/nginx/compose.yml up -d
+  register: nginx_compose
+  changed_when: "'Started' in nginx_compose.stderr or 'Created' in nginx_compose.stderr or 'Recreated' in nginx_compose.stderr"
