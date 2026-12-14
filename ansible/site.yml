@@ -1,5 +1,27 @@
 ---
 # Playbook principal de la SAE 5.02
-# Il permettra de lancer les différentes étapes du déploiement
+# Déploiement automatisé de la plateforme de supervision
 
-# Les playbooks seront ajoutés progressivement
+# 1. Préparation des machines
+- import_playbook: playbooks/01_preparation.yml
+
+# 2. Installation de Docker
+- import_playbook: playbooks/03_docker.yml
+
+# 3. Déploiement des deux serveurs Nginx
+- import_playbook: playbooks/04_nginx.yml
+
+# 4. Déploiement de Prometheus
+- import_playbook: playbooks/05_prometheus.yml
+
+# 5. Déploiement de Blackbox Exporter
+- import_playbook: playbooks/06_blackbox.yml
+
+# 6. Déploiement d'Alertmanager
+- import_playbook: playbooks/07_alertmanager.yml
+
+# 7. Déploiement de Node Exporter
+- import_playbook: playbooks/09_node_exporter.yml
+
+# 8. Déploiement de Grafana
+- import_playbook: playbooks/08_grafana.yml
