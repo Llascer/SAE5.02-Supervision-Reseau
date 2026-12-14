@@ -1,0 +1,12 @@
+---
+- name: Simuler une panne du serveur Nginx 1
+  hosts: serveurs_surveilles
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Arrêter le conteneur Nginx 1
+      ansible.builtin.command:
+        cmd: docker stop sae-nginx1
+      register: resultat_arret
+      changed_when: resultat_arret.rc == 0

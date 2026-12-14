@@ -1,0 +1,18 @@
+---
+- name: Réparer le serveur Nginx 1
+  hosts: serveurs_surveilles
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Vérifier si Nginx 1 est en cours d'exécution
+      ansible.builtin.command:
+        cmd: docker inspect -f '{{ "{{.State.Running}}" }}' sae-nginx1
+      register: etat_nginx1
+      changed_when: false
+
+    - name: Redémarrer Nginx 1 s'il est arrêté
+      ansible.builtin.command:
+        cmd: docker start sae-nginx1
+      when: etat_nginx1.stdout == "false"
+      changed_when: true
