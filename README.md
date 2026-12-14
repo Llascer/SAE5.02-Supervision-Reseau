@@ -3,91 +3,84 @@
 **BUT 3 Réseaux & Télécommunications — IUT de Roanne**  
 **Projet individuel — Llascer SIMBA**
 
-> **État du projet au 10 décembre 2026 :** la supervision HTTP et les alertes ont été déployées et testées ; Grafana dispose d'un tableau de bord provisionné par Ansible. La supervision système avec Node Exporter, le lancement global par `site.yml` et certains tests de reproductibilité restent à finaliser. Ce dépôt documente les éléments effectivement exécutés, sans présenter les travaux prévus comme réalisés.
+> **État au 14 décembre 2026 :** déploiement Ansible opérationnel sur deux VM, supervision HTTP et système fonctionnelle, tableau de bord Grafana provisionné, alerte de panne et réparation de Nginx 1 testées, idempotence globale vérifiée sur l'environnement déjà déployé. Un déploiement intégral depuis deux VM vierges et la sécurisation de type production n'ont pas encore été démontrés.
 
-## 1. Contexte, besoin et problématique
+## 1. Contexte et objectif
 
-Une infrastructure peut être accessible en réseau tout en hébergeant un service web indisponible. Vérifier manuellement chaque site ne permet pas de détecter rapidement les pannes ni de conserver leur historique.
+Un site peut devenir inaccessible alors que sa machine continue de fonctionner. Des contrôles manuels ne suffisent pas pour détecter rapidement les incidents et comprendre l'état des ressources.
 
-**Problématique :** comment déployer de façon reproductible une plateforme capable de surveiller plusieurs services HTTP, de détecter leurs indisponibilités et de présenter des alertes et des indicateurs de disponibilité, en limitant les interventions manuelles ?
+**Problématique :** comment automatiser le déploiement d'une plateforme capable de surveiller la disponibilité de plusieurs sites HTTP, de suivre les ressources d'un serveur Linux et de signaler les incidents ?
 
-Le projet utilise **Ansible** pour automatiser la configuration et le déploiement, **Docker Compose** pour exécuter les applications, et **Prometheus / Blackbox Exporter / Alertmanager / Grafana** pour la supervision.
-
-Le sujet se distingue d'un déploiement web classique : l'objectif principal est **la supervision et l'observabilité des services**, pas seulement leur hébergement.
+La solution associe **Ansible** (automatisation), **Docker Compose** (conteneurs), **Prometheus** (collecte et règles), **Blackbox Exporter** (sondes HTTP), **Node Exporter** (métriques système), **Alertmanager** (gestion des alertes) et **Grafana** (visualisation). Le sujet porte sur la **supervision**, pas sur le simple hébergement d'un site web.
 
 ## 2. Périmètre et état d'avancement
 
-| Fonction | État au 10/12/2026 | Preuve / remarque |
+| Fonction | État | Validation effectuée |
 |---|---|---|
-| Deux VM Ubuntu et communication SSH | Réalisé | Connexion SSH et `ansible -m ping` vérifiées sur les deux hôtes |
-| Installation de Docker et Docker Compose par Ansible | Réalisé | Exécution du playbook `03_docker.yml` sur les deux VM |
-| Deux conteneurs Nginx distincts | Réalisé | `docker ps`, accès HTTP sur 8081 et 8082 |
-| Prometheus | Réalisé | Interface :9090 et requête PromQL `up` |
-| Blackbox Exporter | Réalisé | Sondes HTTP 8081/8082 : `probe_success = 1` |
-| Détection d'une panne HTTP | Testé | Arrêt de `sae-nginx1` → `probe_success = 0` |
-| Alertmanager | Réalisé et testé | Alerte `NginxIndisponible` visible sur :9093 |
-| Grafana | Réalisé | Connexion à Prometheus, dashboard provisionné :3000 |
-| Ansible Vault | Réalisé | Mot de passe administrateur Grafana dans `vault.yml` chiffré |
-| Idempotence du rôle Nginx | Vérifiée | Deuxième exécution : `changed=0` |
-| Idempotence de tous les rôles | À valider | Secondes exécutions et mises à jour ciblées à documenter |
-| Node Exporter (CPU, RAM, disque) | À faire | Rôle et collecte des métriques système |
-| Commande de déploiement global `site.yml` | À compléter | Les playbooks sont pour l'instant lancés individuellement |
-| Notifications e-mail / messagerie | Non réalisées | Les alertes sont consultables dans Alertmanager ; aucun canal externe configuré |
-| Durcissement réseau, HTTPS, healthchecks Docker | Améliorations possibles | Non démontrés à ce stade |
+| Deux VM Ubuntu, réseau Host-Only, SSH | Réalisé | Adresses IP et connexion Ansible vérifiées |
+| Installation Docker / Docker Compose via Ansible | Réalisé | Playbook `03_docker.yml` exécuté |
+| Deux sites Nginx conteneurisés | Réalisé | Accès HTTP sur `8081` et `8082` |
+| Prometheus et Blackbox Exporter | Réalisé | Deux sondes `probe_success=1` en état normal |
+| Node Exporter sur SAE-SRV1 | Réalisé | Cible `192.168.56.104:9100` **UP**, métriques CPU/RAM/disque |
+| Grafana provisionné par Ansible | Réalisé | Deux statuts Nginx + trois graphiques système |
+| Règle d'alerte et Alertmanager | Réalisé | Alerte critique `NginxIndisponible` observée |
+| Déploiement global via `site.yml` | Réalisé | Une commande, sans échec, sur les deux VM existantes |
+| Idempotence globale | Vérifiée sur l'environnement existant | Deuxième exécution : `changed=0` sur les deux VM |
+| Simulation de panne et réparation par Ansible | Réalisé | Arrêt Nginx 1 → alerte → redémarrage → disparition de l'alerte |
+| Idempotence de la réparation | Vérifiée | Seconde exécution : `changed=0`, `skipped=1` |
+| Déploiement intégral depuis des VM vierges | **Non encore validé** | À tester sur un environnement propre |
+| Alertes par e-mail ou messagerie | **Non réalisées** | Alertes consultées dans Alertmanager uniquement |
+| HTTPS, filtrage, sauvegarde/restauration automatisée | **Non réalisés** | Améliorations de sécurité et d'exploitation |
 
-Aucune fonctionnalité non testée n'est considérée comme validée dans ce document.
-
-## 3. Architecture technique
+## 3. Architecture
 
 ### Machines virtuelles et réseau
 
-L'environnement est exécuté sous **VirtualBox** après l'indisponibilité des droits nécessaires sur l'infrastructure vSphere initialement envisagée.
+Le projet utilise **VirtualBox**, l'accès à l'infrastructure vSphere initialement envisagée n'étant pas disponible.
 
-| VM | Système | Ressources attribuées | IP privée (Host-Only) | Fonction |
+| VM | Système | Ressources configurées | IP Host-Only | Rôle |
 |---|---|---|---|---|
-| `SAE-MANAGER` / `sae-manager` | Ubuntu Server 24.04 LTS minimal | 2 vCPU, 3 Go RAM, 30 Go disque | `192.168.56.102` | Contrôleur Ansible et supervision |
-| `SAE-SRV1` / `sae-srv1` | Ubuntu Desktop 26.04 LTS | 2 vCPU, 4 Go RAM, 30 Go disque | `192.168.56.104` | Hébergement des deux sites web |
+| **SAE-MANAGER** (`sae-manager`) | Ubuntu Server 24.04 LTS | 2 vCPU, 3 Go RAM | `192.168.56.102` | Contrôleur Ansible et services de supervision |
+| **SAE-SRV1** (`sae-srv1`) | Ubuntu Desktop 26.04 LTS | 2 vCPU, 4 Go RAM | `192.168.56.104` | Sites Nginx et Node Exporter |
 
-Chaque VM utilise **deux interfaces** :
-- `enp0s3` en **NAT** pour l'accès Internet (adresse typique `10.0.2.15` sur chaque VM, NAT séparé) ;
-- `enp0s8` en **Host-Only** (`192.168.56.0/24`) pour les échanges entre VM et avec le PC Windows (`192.168.56.101`).
+Chaque VM possède une interface **NAT** (`enp0s3`) pour Internet et une interface **Host-Only** (`enp0s8`, réseau `192.168.56.0/24`) pour communiquer entre elles et avec le PC hôte. **Les IP Host-Only sont actuellement attribuées par DHCP** : elles peuvent changer après un redémarrage.
 
-**Attention :** les IP `192.168.56.102` et `.104` ont été attribuées par DHCP, elles ne sont pas encore garanties statiques. Si elles changent, l'inventaire Ansible et les cibles de supervision doivent être adaptés.
+### Conteneurs et ports
 
-### Conteneurs, services, ports, volumes
+| VM | Conteneur | Image | Port sur la VM | Rôle |
+|---|---|---|---|---|
+| MANAGER | `sae-prometheus` | `prom/prometheus:v3.4.2` | `9090` | Collecte des métriques et évaluation des règles |
+| MANAGER | `sae-blackbox` | `prom/blackbox-exporter:v0.27.0` | `9115` | Vérification HTTP des sites |
+| MANAGER | `sae-alertmanager` | `prom/alertmanager:v0.28.1` | `9093` | Réception et consultation des alertes |
+| MANAGER | `sae-grafana` | `grafana/grafana:12.1.1` | `3000` | Tableaux de bord |
+| SRV1 | `sae-nginx1` | `nginx:1.28-alpine` | `8081` → `80` | Site web n° 1 |
+| SRV1 | `sae-nginx2` | `nginx:1.28-alpine` | `8082` → `80` | Site web n° 2 |
+| SRV1 | `sae-node-exporter` | `prom/node-exporter:v1.9.1` | `9100` | Métriques système de la VM |
 
-| Machine | Service | Mode | Version constatée / configurée | Port publié | Persistance |
-|---|---|---|---|---|---|
-| MANAGER | Prometheus | Docker | `prom/prometheus:v3.4.2` | `9090` | volume Docker `prometheus_data` |
-| MANAGER | Blackbox Exporter | Docker | `prom/blackbox-exporter:v0.27.0` | `9115` | configuration montée en lecture seule |
-| MANAGER | Alertmanager | Docker | `prom/alertmanager:v0.28.1` | `9093` | volume Docker `alertmanager_data` |
-| MANAGER | Grafana | Docker | `grafana/grafana:12.1.1` | `3000` | volume Docker `grafana_data` |
-| SRV1 | `sae-nginx1` | Docker | `nginx:1.28-alpine` | `8081` → `80` | site de démonstration |
-| SRV1 | `sae-nginx2` | Docker | `nginx:1.28-alpine` | `8082` → `80` | site de démonstration |
-| SRV1 | Node Exporter | Prévu sur l'hôte | Non déployé | `9100` prévu | sans objet |
+Les configurations applicatives sont copiées ou montées par Docker Compose ; **Prometheus, Grafana et Alertmanager utilisent des volumes de données persistants**. Node Exporter monte la racine du système hôte en lecture seule pour exposer ses métriques. Les volumes persistants ne remplacent pas une véritable sauvegarde.
 
-Les ports ont été publiés sur les interfaces des VM pendant le développement. **Ils ne constituent pas une configuration de production sécurisée** : un filtrage et une restriction des accès restent à mettre en place si l'environnement est exposé au-delà du réseau de laboratoire.
-
-### Dépendances et flux
+### Flux techniques
 
 ```text
-PC Windows (192.168.56.101)
-    ├── SSH (22) ───────────────> SAE-MANAGER / SAE-SRV1
-    ├── HTTP (3000) ────────────> Grafana
-    ├── HTTP (9090) ────────────> Prometheus
-    ├── HTTP (9093) ────────────> Alertmanager
-    └── HTTP (8081 / 8082) ────> Nginx 1 / Nginx 2
-
-SAE-MANAGER (192.168.56.102)
-    ├── Ansible ─────── SSH ───> SAE-SRV1 (192.168.56.104)
-    ├── Prometheus ─── :9115 ──> Blackbox Exporter
-    │                                ├── HTTP :8081 ──> Nginx 1
-    │                                └── HTTP :8082 ──> Nginx 2
-    ├── Prometheus ─── :9093 ──> Alertmanager (alertes)
-    └── Grafana ────── :9090 ──> Prometheus (requêtes)
+                 PC Windows (navigateur / SSH)
+                                |
+                  Réseau Host-Only 192.168.56.0/24
+                                |
+         SAE-MANAGER .102                    SAE-SRV1 .104
+         ├─ Ansible ─────── SSH :22 ────────────────┐
+         ├─ Prometheus :9090                       │
+         │    ├─ interroge Blackbox :9115          ├─ Nginx 1 :8081
+         │    │      └─ sondes HTTP ────────────────┤
+         │    │                                     ├─ Nginx 2 :8082
+         │    ├─ collecte Node Exporter :9100 ──────┤
+         │    └─ transmet les alertes ─┐            └─ Node Exporter :9100
+         ├─ Alertmanager :9093 <───────┘
+         └─ Grafana :3000 ── requêtes ──> Prometheus :9090
 ```
 
-**Fonctionnement :** Blackbox Exporter réalise les tests HTTP à la demande de Prometheus ; Prometheus collecte les métriques toutes les 15 secondes, évalue les règles d'alerte et transmet celles qui se déclenchent à Alertmanager. Grafana interroge Prometheus pour afficher les résultats. Si Blackbox devient inaccessible, Prometheus ne récupère plus les sondes ; il faut distinguer une cible HTTP en panne d'un échec de collecte.
+**Principe :** Prometheus interroge Blackbox Exporter pour obtenir le résultat des tests HTTP et Node Exporter pour récupérer les métriques du serveur. Le rythme de collecte et d'évaluation est fixé à **15 secondes**. La règle `NginxIndisponible` se déclenche si `probe_success` reste à `0` pendant **30 secondes** ; l'alerte est ensuite envoyée à Alertmanager. Grafana interroge Prometheus pour afficher les états et graphiques.
+
+**À distinguer :** une sonde qui renvoie `0` indique un échec du test HTTP ; une série absente (« No data ») peut aussi être due à une panne de collecte ou de communication.
 
 ## 4. Organisation du dépôt
 
@@ -95,225 +88,208 @@ SAE-MANAGER (192.168.56.102)
 README.md
 ansible/
 ├── inventory.ini
-├── site.yml                      # squelette à compléter
+├── site.yml                         # playbook global
 ├── group_vars/
-│   └── manager/
-│       └── vault.yml            # chiffré avec Ansible Vault
+│   └── manager/vault.yml            # secret Grafana chiffré
 ├── playbooks/
 │   ├── 01_preparation.yml
-│   ├── 02_exporters.yml         # ancien playbook à adapter
+│   ├── 02_exporters.yml            # ancien fichier, hors déploiement global
 │   ├── 03_docker.yml
 │   ├── 04_nginx.yml
 │   ├── 05_prometheus.yml
 │   ├── 06_blackbox.yml
 │   ├── 07_alertmanager.yml
-│   └── 08_grafana.yml
+│   ├── 08_grafana.yml
+│   ├── 09_node_exporter.yml
+│   └── simulation/
+│       ├── panne_nginx1.yml
+│       └── reparer_nginx1.yml
 └── roles/
-    ├── docker/tasks/main.yml
+    ├── docker/tasks/
     ├── nginx/{tasks,files}/
     ├── prometheus/{tasks,files}/
     ├── blackbox_exporter/{tasks,files}/
     ├── alertmanager/{tasks,files}/
+    ├── node_exporter/{tasks,files}/
     └── grafana/
-        ├── tasks/main.yml
+        ├── tasks/
         ├── templates/grafana.env.j2
         └── files/
+            ├── compose.yml
             ├── datasource.yml
             ├── dashboards.yml
-            ├── compose.yml
             └── dashboards/supervision-nginx.json
 ```
 
-`ansible/playbooks/02_exporters.yml` date d'une première architecture et prévoyait également une installation de Nginx par paquets. **Ne pas l'exécuter tel quel** sur l'architecture actuelle sans le revoir : les sites Nginx sont maintenant déployés dans Docker.
+Le fichier `02_exporters.yml` appartient à une première version du projet (installation Nginx hors conteneur). **Il n'est pas appelé par `site.yml` et ne doit pas être exécuté tel quel** sur l'architecture actuelle.
 
-### Rôle des playbooks et des variables
+### Ansible : rôle des fichiers
 
-- `01_preparation.yml` : actualisation de la liste des paquets et installation des outils de base.
-- `03_docker.yml` : installation de Docker/Compose et activation du service Docker.
-- `04_nginx.yml` : création des fichiers nécessaires et démarrage des deux conteneurs Nginx sur SRV1.
-- `05_prometheus.yml` : configuration des sondes, règles d'alerte et démarrage de Prometheus.
-- `06_blackbox.yml` : module HTTP `http_2xx` et déploiement de Blackbox Exporter.
-- `07_alertmanager.yml` : configuration des groupes d'alertes et démarrage d'Alertmanager.
-- `08_grafana.yml` : configuration de la source Prometheus, secret généré depuis Vault et dashboard Nginx provisionné.
+- **Inventaire** `inventory.ini` : groupes `manager` (connexion locale) et `serveurs_surveilles` (SSH vers `192.168.56.104`).
+- **`site.yml`** : importe les playbooks dans cet ordre : préparation → Docker → Nginx → Prometheus → Blackbox → Alertmanager → Node Exporter → Grafana.
+- **`playbooks/*.yml`** : sélectionnent les machines cibles, les privilèges et les rôles.
+- **`roles/*/tasks/main.yml`** : créent les répertoires, copient les configurations et exécutent Docker Compose.
+- **`roles/*/files/compose.yml`** : définissent images, ports, montages et redémarrage des conteneurs.
+- **`prometheus/files/prometheus.yml`** : déclare les cibles HTTP et Node Exporter ; **`alertes.yml`** contient la règle d'alerte.
+- **`grafana/files/datasource.yml`** : déclare Prometheus comme source de données ; **`dashboards/supervision-nginx.json`** contient les cinq panneaux.
+- **`simulation/*.yml`** : arrêt volontaire et réparation conditionnelle de Nginx 1 ; ces tests sont distincts du déploiement normal.
 
-L'**inventaire** associe les noms logiques `sae-manager` / `sae-srv1` aux IP des VM. Les fichiers `compose.yml`, `prometheus.yml`, `blackbox.yml`, `alertes.yml`, `datasource.yml` et le JSON Grafana portent les paramètres techniques. À ce stade, **plusieurs IP et ports sont écrits directement dans les fichiers**, et non centralisés en variables Ansible : la paramétrisation reste une amélioration à réaliser.
+Les adresses IP, ports et certains paramètres sont encore écrits directement dans les fichiers de configuration ; les centraliser dans des variables Ansible serait une amélioration.
 
-La variable sensible `vault_grafana_admin_password`, placée dans `ansible/group_vars/manager/vault.yml`, est chiffrée. Le rôle Grafana la réinjecte à l'exécution dans `/opt/sae502/grafana/grafana.env` avec le mode `0600` et `no_log: true`. Le mot de passe n'est donc pas en clair dans le dépôt, mais le fichier généré sur la VM doit rester protégé.
+## 5. Prérequis et installation
 
-## 5. Prérequis et lancement
+- VirtualBox avec les deux VM Ubuntu et leurs interfaces NAT / Host-Only opérationnelles ;
+- accès SSH à SAE-SRV1 avec l'utilisateur `saeadmin` depuis SAE-MANAGER (clé publique autorisée) ;
+- Ansible et Git installés sur SAE-MANAGER ;
+- mot de passe `sudo` connu et accès au mot de passe **Ansible Vault** ;
+- Internet disponible pour l'installation des paquets et le téléchargement des images Docker.
 
-### Prérequis
+**Particularité observée sur SAE-SRV1 :** le `sudo-rs` livré avec Ubuntu 26.04 a provoqué une erreur d'élévation de privilèges Ansible. Sur cet environnement, l'alternative `sudo` classique a dû être sélectionnée avec `sudo update-alternatives --config sudo`. **Cette correction manuelle préalable n'est pas encore automatisée** : elle doit être documentée pour une réinstallation depuis zéro.
 
-- Deux VM Ubuntu démarrées, cartes NAT + Host-Only fonctionnelles ;
-- accès SSH avec l'utilisateur `saeadmin` ;
-- clé SSH du contrôleur Ansible autorisée sur SRV1 ;
-- Ansible installé sur `SAE-MANAGER`, ainsi que Git ;
-- Docker téléchargé/installé par le playbook dédié ;
-- fichier Vault existant et mot de passe Vault connu du responsable du projet.
-
-Le dépôt peut être cloné avec la clé GitHub SSH autorisée :
+Clonage (avec un compte/une clé ayant accès au dépôt) :
 
 ```bash
 git clone git@github.com:Llascer/SAE5.02-Supervision-Reseau.git
 cd SAE5.02-Supervision-Reseau
 ```
 
-### Contrôle de connectivité et de syntaxe
+Contrôle de la connexion :
 
 ```bash
 ansible -i ansible/inventory.ini all -m ping
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/04_nginx.yml --syntax-check
 ```
 
-### Déploiement manuel documenté, dans l'ordre
-
-**Les playbooks sont pour l'instant exécutés séparément ; `site.yml` n'est pas encore une commande de déploiement global valide.** Le prérequis `--ask-become-pass` demande le mot de passe `sudo` de l'hôte ciblé. Si les deux VM ont des mots de passe différents, lancer les playbooks concernés séparément avec `--limit`.
-
-**1 — Préparation de SRV1 (exemple)**
+Validation de la syntaxe :
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/01_preparation.yml --limit sae-srv1 --ask-become-pass
+ansible-playbook -i ansible/inventory.ini ansible/site.yml --syntax-check --ask-vault-pass
 ```
 
-**2 — Docker sur les deux VM (individuellement si besoin)**
+### Déploiement principal (une seule commande)
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/03_docker.yml --limit sae-srv1 --ask-become-pass
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/03_docker.yml --limit sae-manager --ask-become-pass
+ansible-playbook -i ansible/inventory.ini ansible/site.yml -K --ask-vault-pass
 ```
 
-**3 — Services Nginx, puis supervision**
+- `-i` : indique l'inventaire ;
+- `-K` : demande le mot de passe d'élévation `sudo` ;
+- `--ask-vault-pass` : demande le mot de passe du fichier chiffré Vault.
+
+Le déploiement complet a été exécuté avec succès **sur les deux VM déjà préparées** : `failed=0` sur chaque hôte. Une relance sans changement a donné `changed=0` sur les deux VM (SAE-MANAGER `ok=32`, SAE-SRV1 `ok=14`). **Cela valide l'idempotence dans cet état, pas encore une installation de zéro sur des VM neuves.**
+
+### Déploiements ciblés
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/04_nginx.yml --ask-become-pass
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/06_blackbox.yml --ask-become-pass
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/07_alertmanager.yml --ask-become-pass
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/05_prometheus.yml --ask-become-pass
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/08_grafana.yml --ask-become-pass --ask-vault-pass
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/04_nginx.yml -K
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/05_prometheus.yml -K --ask-vault-pass
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/08_grafana.yml -K --ask-vault-pass
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/09_node_exporter.yml -K
 ```
 
-L'ordre retenu installe d'abord les services à sonder, puis les composants de collecte et d'alerte, enfin Grafana. Une fois les services présents, les playbooks peuvent être rejoués pour appliquer une mise à jour.
+Le fichier Vault est chargé pour les playbooks ciblant le groupe manager ; le mot de passe Vault est donc requis même si le playbook ne lit pas directement le secret Grafana.
 
-**Remarque de reproductibilité :** le premier déploiement dépend aussi du réseau, du téléchargement des images Docker et de la disponibilité de Docker Hub. Un essai complet depuis deux VM propres reste à effectuer.
+## 6. Vérifications et tests
 
-## 6. Vérifications fonctionnelles et scénario de démonstration
+### Contrôles techniques
 
-### Vérifier les conteneurs et les interfaces
-
-Sur `SAE-MANAGER` :
+Sur SAE-MANAGER :
 
 ```bash
 sudo docker ps
 curl -s 'http://localhost:9090/api/v1/query?query=up'
 curl -s 'http://localhost:9090/api/v1/query?query=probe_success'
+curl -s http://192.168.56.104:9100/metrics | grep '^node_memory_MemTotal_bytes'
 ```
 
-Depuis le PC Windows (Host-Only) :
+Sur SAE-SRV1 :
 
-| Interface | URL |
+```bash
+sudo docker ps
+```
+
+Interfaces accessibles depuis le PC hôte (si les adresses DHCP n'ont pas changé) :
+
+| Service | Adresse |
 |---|---|
 | Nginx 1 | http://192.168.56.104:8081 |
 | Nginx 2 | http://192.168.56.104:8082 |
-| Prometheus | http://192.168.56.102:9090 |
-| Alertmanager | http://192.168.56.102:9093 |
+| Node Exporter | http://192.168.56.104:9100/metrics |
+| Prometheus / Targets | http://192.168.56.102:9090/targets |
+| Alertmanager | http://192.168.56.102:9093/#/alerts |
 | Grafana | http://192.168.56.102:3000 |
 
-Dans Prometheus ou Grafana :
+Dans Grafana, le tableau de bord **« SAE 5.02 - Supervision réseau »** présente : disponibilité Nginx 1 et 2, pourcentage d'utilisation du CPU, de la RAM et du disque de SAE-SRV1.
 
-```promql
-probe_success
-```
+### Scénario de panne et réparation (validé)
 
-**Résultat attendu :** valeur `1` pour chaque site joignable, `0` pour une sonde HTTP échouée. L'absence de série (« No data ») ne prouve pas une panne du site : cela peut indiquer un problème de collecte ou de connexion.
+**État initial :** deux sites affichés **EN LIGNE** dans Grafana et aucune alerte active dans Alertmanager.
 
-### Démonstration : panne Nginx 1 et alerte
-
-1. Montrer les deux valeurs `probe_success = 1` dans Prometheus ou Grafana.
-2. Arrêter **uniquement** le premier conteneur depuis Ansible :
-
-   ```bash
-   ansible -i ansible/inventory.ini sae-srv1 -b -K -m command -a 'docker stop sae-nginx1'
-   ```
-
-3. Observer `probe_success = 0` pour le port `8081`, mais `1` pour `8082`.
-4. La règle `NginxIndisponible` passe de *inactive* à *pending*, puis *firing* après **30 secondes de condition continue** (plus la collecte et l'évaluation, configurées à 15 secondes). Vérifier l'alerte sur l'interface d'Alertmanager.
-5. Relancer le service :
-
-   ```bash
-   ansible -i ansible/inventory.ini sae-srv1 -b -K -m command -a 'docker start sae-nginx1'
-   ```
-
-6. Vérifier le retour à `probe_success = 1` puis la résolution de l'alerte.
-
-**Important :** les commandes `docker stop/start` sont ici des actions de **test de panne**, pas le mécanisme de réparation automatisée. Aucune auto-remédiation n'a été démontrée.
-
-### Idempotence
-
-Le rôle Nginx a été exécuté deux fois : la deuxième exécution a affiché `changed=0`.
+**1 — Arrêter Nginx 1 via Ansible :**
 
 ```bash
-ansible-playbook -i ansible/inventory.ini ansible/playbooks/04_nginx.yml --ask-become-pass
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/simulation/panne_nginx1.yml -K
 ```
 
-Pour la soutenance, montrer un `PLAY RECAP` et expliquer : `ok` = tâches réussies, `changed` = modifications appliquées, `failed` = erreurs. Les autres rôles doivent encore être rejoués et contrôlés. Les tâches Docker Compose utilisent actuellement une commande `docker compose up -d` avec détection de changement basée sur sa sortie ; cette approche fonctionne dans les essais réalisés, mais mériterait d'être renforcée pour une idempotence robuste.
+**2 — Constater :** Nginx 1 **HORS SERVICE**, Nginx 2 **EN LIGNE** dans Grafana. Après les cycles de collecte/évaluation et le délai de `for: 30s`, l'alerte critique **`NginxIndisponible`** pour `http://192.168.56.104:8081` apparaît dans Alertmanager. **Cette détection et cette alerte ont été observées en conditions réelles.**
 
-## 7. Sécurité, persistance et limites
+**3 — Réparer Nginx 1 via Ansible :**
 
-**Déjà mis en place :** accès SSH, secret Grafana chiffré dans Ansible Vault, fichier généré avec permissions `0600`, `no_log: true`, configurations montées en lecture seule et volumes persistants pour Prometheus, Alertmanager et Grafana. Les versions des images Docker sont fixées à des tags précis.
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/playbooks/simulation/reparer_nginx1.yml -K
+```
 
-**Limites actuelles :**
+**4 — Constater :** les deux indicateurs repassent **EN LIGNE** et l'alerte n'est plus active. **La réparation a été exécutée à la demande : il ne s'agit pas d'une auto-réparation déclenchée automatiquement par Alertmanager.**
 
-- IP privées attribuées par DHCP ; risque de changement après redémarrage ;
-- deux VM partageant une seule machine physique : l'environnement n'est pas tolérant aux pannes matérielles ;
-- accès HTTP non chiffré aux interfaces sur le réseau de laboratoire ;
-- ports exposés sur toutes les interfaces de la VM, sans filtrage documenté ;
-- pas de notifications externes : les alertes sont visibles dans Alertmanager seulement ;
-- pas encore de supervision CPU/RAM/disque avec Node Exporter ;
-- pas encore de procédure automatisée de sauvegarde/restauration démontrée ;
-- absence de déploiement complet depuis des VM vierges avec une seule commande.
+**5 — Prouver l'idempotence de la réparation :** rejouer la même commande. Résultat vérifié : `changed=0`, `skipped=1`, `failed=0` lorsque Nginx 1 fonctionne déjà.
 
-### Incidents rencontrés et solutions
+> En cas de panne pendant une démo, vérifier les états `docker ps`, les adresses IP et les cibles dans Prometheus avant de conclure à une panne applicative.
 
-| Incident | Diagnostic / solution appliquée |
+## 7. Sécurité et persistance
+
+- **Ansible Vault** chiffre `vault_grafana_admin_password` dans `ansible/group_vars/manager/vault.yml` ; seul le fichier chiffré est versionné.
+- Le rôle Grafana génère un fichier d'environnement avec les droits **`0600`** et masque la tâche sensible avec **`no_log: true`**.
+- Des montages de configuration et volumes Docker séparent paramètres, conteneurs et données persistantes pour les services concernés.
+- Les images sont référencées par **tags de version**, pour limiter les variations imprévues.
+- Les ports des interfaces restent accessibles en **HTTP non chiffré** dans ce laboratoire ; ni HTTPS, ni filtrage strict des interfaces ne sont démontrés.
+- Aucune sauvegarde/restauration automatisée ni canal de notification externe n'a été validé.
+
+## 8. Problèmes rencontrés et limites
+
+| Problème | Action menée / limite |
 |---|---|
-| Ansible `Timeout waiting for privilege escalation prompt` sur SRV1 | `sudo-rs` de l'Ubuntu 26.04 a été remplacé par le `sudo` classique à l'aide des alternatives |
-| Erreur de chemin d'un rôle Ansible | Chemin du rôle corrigé relativement au playbook |
-| `prometheus.yml` introuvable | Fichier créé sous un nom erroné (`prometheus.yml*`) puis renommé |
-| Téléchargements Docker interrompus / DNS temporairement indisponible | Diagnostic DNS puis téléchargement séparé des images (`docker pull`), avant nouvelle exécution Ansible |
-| `no_log` masque une erreur Grafana | Vérification du Vault, de la présence de la variable et nouveau lancement du playbook |
-| VM ralentie : `soft lockup`, charge élevée, « No data » | Conteneurs et ressources contrôlés ; incident transitoire, cause racine non confirmée |
-| Disparition de `enp0s8` et perte de SSH | Vérification de l'adaptateur Host-Only et redémarrage de la VM ; connectivité rétablie |
+| Accès vSphere indisponible | Passage à deux VM VirtualBox |
+| Échec de privilèges Ansible avec `sudo-rs` | Sélection manuelle du `sudo` classique sur SAE-SRV1 |
+| Erreurs initiales de chemins de rôles et de configuration | Correction des chemins et des noms de fichiers |
+| DNS / adaptateur Host-Only et SSH indisponibles | Vérifications réseau et redémarrage de SAE-MANAGER |
+| Ralentissements et `soft lockup` sur la VM manager | Incident constaté ; cause racine non confirmée |
+| Mot de passe Vault oublié dans une commande | Ajout de `--ask-vault-pass` |
+| Push Git rejeté après changements distants | Synchronisation `git pull --rebase`, puis `git push` réussi |
 
-## 8. Travaux restants et axes d'amélioration
+**Limites restantes :** IP DHCP et chemins/IP parfois codés en dur ; pas de déploiement vérifié depuis des VM totalement vierges ; correction `sudo` manuelle sur SRV1 ; pas de HTTPS ni de filtrage réseau renforcé ; pas de notifications externes ni de sauvegarde/restauration automatisée ; environnement hébergé sur un seul ordinateur physique.
 
-1. Ajouter un rôle **Node Exporter** et un job Prometheus pour les métriques CPU, RAM et disque de SRV1.
-2. Compléter `ansible/site.yml` pour piloter le déploiement dans un ordre défini depuis une commande principale ; ajouter les vérifications et, si nécessaire, des tags.
-3. Rejouer chaque rôle, relever les valeurs `changed`, puis vérifier une mise à jour ciblée.
-4. Paramétrer les IP, ports et tags d'images dans des variables Ansible dédiées, au lieu de les disperser dans les fichiers.
-5. Prévoir des IP stables (réservations DHCP ou configuration statique adaptée au réseau Host-Only).
-6. Améliorer la sécurité des ports, l'authentification, les contrôles de santé et les sauvegardes ; configurer un récepteur de notification si demandé.
-7. Vérifier un déploiement depuis un environnement propre pour démontrer la reproductibilité complète.
+## 9. Questions de soutenance et fichiers à montrer
 
-## 9. Questions de soutenance : où trouver les réponses ?
-
-| Question du professeur | Élément du dépôt / réponse |
+| Question | Où regarder / quoi expliquer |
 |---|---|
-| Quel composant teste les sites ? | `ansible/roles/blackbox_exporter/files/blackbox.yml` : module HTTP 200 |
-| Où modifier les cibles Nginx ? | `ansible/roles/prometheus/files/prometheus.yml` : job `blackbox_http` |
-| Comment déclencher une alerte ? | `ansible/roles/prometheus/files/alertes.yml` : règle `NginxIndisponible` |
-| Où est la configuration d'Alertmanager ? | `ansible/roles/alertmanager/files/alertmanager.yml` |
-| Où est la connexion Grafana → Prometheus ? | `ansible/roles/grafana/files/datasource.yml` |
-| Où est le dashboard automatisé ? | `ansible/roles/grafana/files/dashboards/supervision-nginx.json` et `dashboards.yml` |
+| Quelle est la commande principale ? | `ansible/site.yml` : `import_playbook` dans l'ordre de déploiement |
+| Où Ansible trouve-t-il les serveurs ? | `ansible/inventory.ini` : groupes, adresses et connexion SSH/locale |
+| Pourquoi des rôles séparés ? | `ansible/roles/` : modification et redéploiement ciblés |
+| Où sont les cibles à surveiller ? | `ansible/roles/prometheus/files/prometheus.yml` |
+| Qui effectue les sondes HTTP ? | `ansible/roles/blackbox_exporter/files/blackbox.yml` |
+| Où est définie l'alerte ? | `ansible/roles/prometheus/files/alertes.yml` (`for: 30s`) |
+| Comment surveiller la RAM ? | `ansible/roles/node_exporter/` + job `node_exporter` dans Prometheus |
+| Où sont les graphiques Grafana ? | `ansible/roles/grafana/files/dashboards/supervision-nginx.json` |
 | Quel secret protège Vault ? | `ansible/group_vars/manager/vault.yml` : mot de passe administrateur Grafana |
-| Comment déployer Grafana ? | `ansible/playbooks/08_grafana.yml`, rôle Grafana et `--ask-vault-pass` |
-| Quel est le point faible actuel ? | IP en DHCP, commandes séparées, tests globaux à compléter |
+| Comment démontrer une panne ? | `ansible/playbooks/simulation/panne_nginx1.yml` et `reparer_nginx1.yml` |
+| Comment prouver l'idempotence ? | Relance de `site.yml` : `changed=0` sur les deux hôtes ; relance de réparation : `changed=0` |
+| Quelle limite technique est importante ? | IP en DHCP, vérification sur VM vierges absente, HTTPS et notifications non configurés |
 
-## 10. Notes de méthode
+## 10. Démarche de projet et utilisation des outils
 
-Les composants ont été ajoutés progressivement, avec vérification de syntaxe (`ansible-playbook --syntax-check`), lancement, contrôle du résultat (`docker ps`, HTTP, PromQL), test de panne et correction des erreurs. Le dépôt Git sert à versionner les playbooks et configurations ; il n'est pas un substitut à la démonstration d'une exécution Ansible réelle.
+Déploiement progressif, vérifications `--syntax-check`, contrôles `docker ps` et HTTP, observation des métriques, simulation d'incident, correction et relance idempotente. Le dépôt GitHub conserve les versions du code ; **la démonstration effective des commandes sur les VM reste indispensable**.
 
-**Usage de l'IA :** une assistance IA a été utilisée pour aider à structurer la documentation et proposer des configurations. Les commandes effectivement exécutées, les résultats obtenus, les corrections effectuées et les limites sont décrits ci-dessus ; leur maîtrise doit être démontrée individuellement à l'oral.
+**Usage de l'IA :** assistance utilisée pour structurer certaines configurations et la documentation ; les commandes réellement exécutées, observations et limites sont distinguées des améliorations envisagées. L'objectif est de pouvoir expliquer, modifier et diagnostiquer chaque élément du projet.
 
 ---
 
-*Dernière mise à jour documentaire : 10 décembre 2026. Vérifier les informations d'environnement et l'état des tâches restantes avant l'évaluation finale.*
+*Dernière mise à jour documentaire : 14 décembre 2026.*
