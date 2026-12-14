@@ -1,0 +1,7 @@
+---
+- name: Déployer Node Exporter sur SAE-SRV1
+  hosts: serveurs_surveilles
+  become: true
+
+  roles:
+    - ../roles/node_exporter

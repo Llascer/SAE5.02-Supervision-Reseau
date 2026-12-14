@@ -1,0 +1,22 @@
+---
+- name: Créer le dossier Node Exporter
+  ansible.builtin.file:
+    path: /opt/sae502/node_exporter
+    state: directory
+    mode: '0755'
+
+- name: Copier la configuration Docker Compose
+  ansible.builtin.copy:
+    src: compose.yml
+    dest: /opt/sae502/node_exporter/compose.yml
+    mode: '0644'
+  register: node_exporter_config
+
+- name: Déployer Node Exporter avec Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose -f /opt/sae502/node_exporter/compose.yml up -d
+  register: node_exporter_deploiement
+  changed_when: >
+    'Created' in node_exporter_deploiement.stderr or
+    'Started' in node_exporter_deploiement.stderr or
+    'Recreated' in node_exporter_deploiement.stderr

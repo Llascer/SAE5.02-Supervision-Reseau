@@ -1,0 +1,12 @@
+services:
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    container_name: sae-node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    command:
+      - "--path.rootfs=/host"
+    pid: host
+    volumes:
+      - "/:/host:ro,rslave"

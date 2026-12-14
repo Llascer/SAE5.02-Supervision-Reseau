@@ -35,3 +35,8 @@ scrape_configs:
 
       - target_label: __address__
         replacement: 192.168.56.102:9115
+
+  - job_name: 'node_exporter'
+    static_configs:
+      - targets:
+          - '192.168.56.104:9100'
