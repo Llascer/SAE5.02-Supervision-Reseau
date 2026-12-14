@@ -1,0 +1,16 @@
+---
+- name: Vérifier les conteneurs Docker
+  hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Récupérer la liste des conteneurs
+      ansible.builtin.command:
+        cmd: docker ps --format "table {{ '{{' }}.Names{{ '}}' }}\t{{ '{{' }}.Status{{ '}}' }}\t{{ '{{' }}.Ports{{ '}}' }}"
+      register: conteneurs
+      changed_when: false
+
+    - name: Afficher les conteneurs
+      ansible.builtin.debug:
+        msg: "{{ conteneurs.stdout_lines }}"
