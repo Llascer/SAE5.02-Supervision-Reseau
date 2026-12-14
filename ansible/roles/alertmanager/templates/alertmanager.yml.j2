@@ -1,0 +1,20 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'sae502.supervision@gmail.com'
+  smtp_auth_username: 'sae502.supervision@gmail.com'
+  smtp_auth_password: {{ vault_smtp_password | to_json }}
+  smtp_require_tls: true
+
+route:
+  receiver: 'alertes-sae'
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: 'alertes-sae'
+    email_configs:
+      - to: 'llascer.simba@etu.univ-st-etienne.fr'
+        send_resolved: true

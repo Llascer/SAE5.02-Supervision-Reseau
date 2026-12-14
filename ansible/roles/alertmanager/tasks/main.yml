@@ -5,12 +5,15 @@
     state: directory
     mode: '0755'
 
-- name: Copier la configuration Alertmanager
-  ansible.builtin.copy:
-    src: alertmanager.yml
+- name: Générer la configuration Alertmanager avec SMTP
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
     dest: /opt/sae502/alertmanager/alertmanager.yml
-    mode: '0644'
+    owner: '65534'
+    group: '65534'
+    mode: '0600'
   register: alertmanager_config
+  no_log: true
 
 - name: Copier le fichier Docker Compose
   ansible.builtin.copy:
